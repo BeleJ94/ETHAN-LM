@@ -119,10 +119,6 @@ $avLabel = fn (array $a) => $a['decision_number'] ?: $a['reference'];
         <div class="dropdown">
             <button type="button" class="icon-btn" data-menu-toggle aria-haspopup="true" aria-expanded="false" title="<?= e(t('common.more')) ?>" aria-label="<?= e(t('common.more')) ?>"><?= icon('ellipsis') ?></button>
             <div class="menu" data-menu role="menu" hidden>
-                <form method="post" action="<?= e(url("/deliveries/$id/checklist")) ?>" data-confirm="<?= e(t('documents.refresh_confirm')) ?>">
-                    <?= csrf_field() ?>
-                    <button type="submit" class="menu__item" role="menuitem"><?= icon('refresh-cw') ?> <?= e(t('documents.refresh')) ?></button>
-                </form>
                 <button type="button" class="menu__item" role="menuitem" data-open="#tpl-dcancel" data-title="<?= e(t('delivery.cancel')) ?>"><?= icon('ban') ?> <?= e(t('delivery.cancel')) ?></button>
             </div>
         </div>
@@ -168,6 +164,9 @@ $avLabel = fn (array $a) => $a['decision_number'] ?: $a['reference'];
     <div class="card__title">
         <h2><?= icon('file-check-2', 'title-icon') ?> <?= e(t('documents.checklist')) ?></h2>
         <span class="doc-progress" title="<?= e(t('documents.progress_hint')) ?>"><span class="doc-progress__bar"><span style="width: <?= $pct ?>%"></span></span><strong><?= $progress['done'] ?>/<?= $progress['total'] ?></strong></span>
+        <?php if ($open && $user->can('documents.reapply') && \App\Services\DeliveryService::canReapplyChecklist($d)): ?>
+            <a class="btn btn--sm" href="<?= e(url("/deliveries/$id/checklist")) ?>"><?= icon('refresh-cw') ?> <?= e(t('documents.refresh')) ?></a>
+        <?php endif ?>
     </div>
     <?php if ($open && $nextStage && $blockers): ?>
         <div class="alert alert--error" role="alert"><?= icon('lock') ?> <span><strong><?= e(t('documents.blocking_title', ['stage' => t('documents.stage.' . $nextStage)])) ?></strong> <?= e(implode(' · ', array_map(fn ($b) => $b['code'] . ' (' . t('documents.status.' . $b['status']) . ')', $blockers))) ?></span></div>

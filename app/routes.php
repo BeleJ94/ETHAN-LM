@@ -177,6 +177,7 @@ return static function (Router $r): void {
     $r->get('/deliveries/{id}', [DeliveryController::class, 'show']);
     $r->post('/deliveries/{id}/depart', [DeliveryController::class, 'depart']);
     $r->post('/deliveries/{id}/customs', [DeliveryController::class, 'customs']);
+    $r->get('/deliveries/{id}/checklist', [DeliveryController::class, 'previewChecklist']);
     $r->post('/deliveries/{id}/checklist', [DeliveryController::class, 'refreshChecklist']);
 
     // Check-list documentaire

@@ -219,16 +219,35 @@ final class DeliveryController extends Controller
         return $this->success('/deliveries/' . $d['id'], 'delivery.departed');
     }
 
+    /** Prévisualisation : ce que les règles actuelles changeraient sur la check-list de cette expédition. */
+    public function previewChecklist(Request $request): Response
+    {
+        $this->authorize('documents.reapply');
+        $d = $this->orNotFound((new PurchaseOrderRepository())->findDelivery($request->intParam('id')));
+        return $this->view('deliveries/checklist_reapply', [
+            'title' => t('documents.reapply.title', ['ref' => $d['reference']]),
+            'd' => $d,
+            'allowed' => DeliveryService::canReapplyChecklist($d) && $d['order_status'] !== 'closed' && $d['order_status'] !== 'cancelled',
+            'changes' => \App\Services\ChecklistService::planForDelivery((int) $d['id']),
+        ]);
+    }
+
     public function refreshChecklist(Request $request): Response
     {
-        $this->authorize('deliveries.manage');
+        $this->authorize('documents.reapply');
         $d = $this->orNotFound((new PurchaseOrderRepository())->findDelivery($request->intParam('id')));
-        try {
-            (new DeliveryService())->refreshChecklist((int) $d['id']);
-        } catch (DomainException $e) {
-            return $this->domainError('/deliveries/' . $d['id'] . '#documents', $e);
+        $back = '/deliveries/' . $d['id'] . '/checklist';
+        $reason = trim((string) $request->input('reason', ''));
+        if ($reason === '' || mb_strlen($reason) > 300) {
+            \App\Core\Session::flash('error', t('documents.reapply.reason_required'));
+            return \App\Core\Response::redirect($back);
         }
-        return $this->success('/deliveries/' . $d['id'] . '#documents', 'documents.refreshed');
+        try {
+            $n = (new DeliveryService())->refreshChecklist((int) $d['id'], $reason);
+        } catch (DomainException $e) {
+            return $this->domainError($back, $e);
+        }
+        return $this->success('/deliveries/' . $d['id'] . '#documents', 'documents.reapply.done', ['n' => $n]);
     }
 
     private function isForwarder(int $supplierId): bool

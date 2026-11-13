@@ -62,6 +62,100 @@ final class ChecklistService
     }
 
     /**
+     * Prévisualisation de la réapplication des règles actuelles à une expédition existante (rien n'est écrit).
+     * Niveau expédition : alignement complet (ajout, retrait, assouplissement, durcissement) via Checklist::plan().
+     * Niveau dossier : partagé avec les autres expéditions du PO client → ajout ou durcissement uniquement.
+     * @return list<array<string,mixed>> changements (action, level, id, document_type_id, name, from, to), hors « keep »
+     */
+    public static function planForDelivery(int $deliveryId): array
+    {
+        $pdo = Database::pdo();
+        $d = $pdo->prepare('SELECT d.id, d.order_id, d.transport_mode, o.fulfillment_mode FROM deliveries d
+            JOIN customer_orders o ON o.id = d.order_id WHERE d.id = ?');
+        $d->execute([$deliveryId]);
+        $delivery = $d->fetch();
+        if (!$delivery) {
+            return [];
+        }
+        $fam = $pdo->prepare('SELECT DISTINCT i.family_id FROM delivery_lines dl JOIN purchase_order_lines pl ON pl.id = dl.po_line_id
+            JOIN items i ON i.id = pl.item_id WHERE dl.delivery_id = ?');
+        $fam->execute([$deliveryId]);
+        $ctx = [
+            'mode' => $delivery['fulfillment_mode'],
+            'family_ids' => array_map('intval', $fam->fetchAll(\PDO::FETCH_COLUMN)),
+            'transport_modes' => [$delivery['transport_mode']],
+        ];
+        $rules = (new DocumentRepository())->activeRules();
+        $levels = array_column($rules, 'level', 'document_type_id');
+        $expected = Checklist::expected($rules, $ctx);
+        $isOrder = fn (int $t) => ($levels[$t] ?? 'delivery') === 'order';
+
+        $cols = 'SELECT id, document_type_id, status, attachment_id, required, blocking_stage FROM shipment_documents';
+        $rows = $pdo->prepare("$cols WHERE delivery_id = ?");
+        $rows->execute([$deliveryId]);
+        $changes = [];
+        foreach (Checklist::plan($rows->fetchAll(), array_filter($expected, fn ($t) => !$isOrder($t), ARRAY_FILTER_USE_KEY)) as $c) {
+            $changes[] = $c + ['level' => 'delivery'];
+        }
+
+        $rows = $pdo->prepare("$cols WHERE order_id = ? AND delivery_id IS NULL");
+        $rows->execute([$delivery['order_id']]);
+        $orderRows = array_column($rows->fetchAll(), null, 'document_type_id');
+        foreach ($expected as $type => $req) {
+            if (!$isOrder($type)) {
+                continue;
+            }
+            $to = ['required' => (bool) $req['required'], 'blocking_stage' => $req['blocking_stage'] ?: null];
+            if (!isset($orderRows[$type])) {
+                $changes[] = ['action' => 'add', 'level' => 'order', 'document_type_id' => $type, 'id' => null, 'from' => null, 'to' => $to];
+                continue;
+            }
+            $row = $orderRows[$type];
+            $from = ['required' => (bool) $row['required'], 'blocking_stage' => $row['blocking_stage'] ?: null];
+            $merged = ['required' => $from['required'] || $to['required'], 'blocking_stage' => Checklist::earliest($from['blocking_stage'], $to['blocking_stage'])];
+            if ($merged !== $from) {
+                $changes[] = ['action' => 'update', 'level' => 'order', 'document_type_id' => $type, 'id' => (int) $row['id'], 'from' => $from, 'to' => $merged];
+            }
+        }
+
+        $changes = array_values(array_filter($changes, fn ($c) => $c['action'] !== 'keep'));
+        if ($changes) {
+            $ids = array_unique(array_column($changes, 'document_type_id'));
+            $n = $pdo->prepare('SELECT id, code, name FROM document_types WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+            $n->execute(array_values($ids));
+            $types = array_column($n->fetchAll(), null, 'id');
+            foreach ($changes as &$c) {
+                $c['code'] = $types[$c['document_type_id']]['code'] ?? '';
+                $c['name'] = $types[$c['document_type_id']]['name'] ?? '';
+            }
+            unset($c);
+        }
+        return $changes;
+    }
+
+    /**
+     * Applique un plan calculé par planForDelivery() (à appeler dans une transaction, expédition verrouillée).
+     * @param list<array<string,mixed>> $changes
+     */
+    public static function applyPlan(int $orderId, int $deliveryId, array $changes): void
+    {
+        $pdo = Database::pdo();
+        foreach ($changes as $c) {
+            $to = $c['to'];
+            match ($c['action']) {
+                'add' => $pdo->prepare('INSERT INTO shipment_documents (order_id, delivery_id, document_type_id, required, blocking_stage) VALUES (?,?,?,?,?)')
+                    ->execute([$orderId, $c['level'] === 'order' ? null : $deliveryId, $c['document_type_id'], (int) $to['required'], $to['blocking_stage']]),
+                'update', 'obsolete' => $pdo->prepare('UPDATE shipment_documents SET required = ?, blocking_stage = ? WHERE id = ?')
+                    ->execute([(int) $to['required'], $to['blocking_stage'], $c['id']]),
+                // Garde-fou : un document déposé entre la prévisualisation et la confirmation n'est jamais supprimé
+                'remove' => $pdo->prepare("DELETE FROM shipment_documents WHERE id = ? AND status = 'pending' AND attachment_id IS NULL")
+                    ->execute([$c['id']]),
+                default => null,
+            };
+        }
+    }
+
+    /**
      * Documents de niveau dossier (licence, assurance, FERI…) dès l'émission d'un PO fournisseur,
      * pour pouvoir les déposer avant le premier camion. Contexte : familles du PO client, modes de transport des PO.
      */

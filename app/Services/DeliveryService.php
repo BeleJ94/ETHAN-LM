@@ -126,17 +126,45 @@ final class DeliveryService
     }
 
     /** Recalcul de la check-list (règles modifiées, mode de transport changé…) tant que la marchandise n'est pas réceptionnée. */
-    public function refreshChecklist(int $deliveryId): void
+    /**
+     * Une check-list peut être réalignée tant que l'expédition n'est pas facturée :
+     * en préparation, en route, ou livrée sans facture client active.
+     */
+    public static function canReapplyChecklist(array $d): bool
     {
-        Database::transaction(function () use ($deliveryId) {
+        if ($d['status'] === 'planned' || $d['status'] === 'in_transit') {
+            return true;
+        }
+        if ($d['status'] !== 'delivered') {
+            return false;
+        }
+        $inv = Database::pdo()->prepare("SELECT 1 FROM invoices WHERE delivery_id = ? AND direction = 'receivable' AND status <> 'cancelled'");
+        $inv->execute([$d['id']]);
+        return $inv->fetchColumn() === false;
+    }
+
+    /**
+     * Réapplique les règles documentaires actuelles à une expédition existante (après prévisualisation).
+     * Le plan est recalculé ici, sous verrou : on applique l'état réel, pas celui affiché.
+     * @return int nombre de changements appliqués
+     */
+    public function refreshChecklist(int $deliveryId, string $reason): int
+    {
+        return Database::transaction(function () use ($deliveryId, $reason) {
             $d = $this->lockDelivery($deliveryId);
             OrderService::lockOpen((int) $d['order_id']);
-            if (!in_array($d['status'], ['planned', 'in_transit'], true)) {
-                throw new DomainException('delivery.error.not_in_transit');
+            if (!self::canReapplyChecklist($d)) {
+                throw new DomainException('documents.error.reapply_closed');
             }
-            ChecklistService::generateForDelivery($deliveryId, true);
+            $changes = ChecklistService::planForDelivery($deliveryId);
+            ChecklistService::applyPlan((int) $d['order_id'], $deliveryId, $changes);
             ChecklistService::syncInspectionDocs($deliveryId);
-            ActivityLogger::log('delivery', $deliveryId, 'checklist_refresh');
+            $summary = array_map(fn ($c) => $c['action'] . ':' . $c['code'], $changes);
+            ActivityLogger::log('delivery', $deliveryId, 'checklist_refresh', null, ['reason' => $reason, 'changes' => implode(', ', $summary)]);
+            if ($changes) {
+                OrderService::event((int) $d['order_id'], 'checklist_refresh', $d['reference'] . ' · ' . $reason);
+            }
+            return count($changes);
         });
     }
 

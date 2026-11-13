@@ -24,7 +24,7 @@ enum Role: string
                 'dashboard.view', 'stock.view', 'stock.move', 'stock.adjust', 'items.manage', 'warehouses.manage', 'activity.view',
                 'orders.view', 'orders.manage', 'orders.close', 'parties.manage', 'sourcing.manage', 'deliveries.manage',
                 'finance.view', 'finance.manage',
-                'documents.view', 'documents.upload', 'documents.validate', 'documents.waive', 'documents.configure',
+                'documents.view', 'documents.upload', 'documents.validate', 'documents.waive', 'documents.configure', 'documents.reapply',
                 'imports.manage', 'banks.manage',
             ],
             self::Sales => [

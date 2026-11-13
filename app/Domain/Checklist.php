@@ -126,6 +126,46 @@ final class Checklist
         return $doc['provider'] === 'forwarder' && !(bool) $doc['agency_ok'];
     }
 
+    /**
+     * Réapplication des règles actuelles à la check-list figée d'une expédition (documents de niveau expédition).
+     * - add      : document désormais attendu, absent de la check-list ;
+     * - update   : exigence (obligatoire / étape bloquante) alignée sur les règles, dans les deux sens ;
+     * - remove   : plus attendu, encore « à fournir » et sans fichier → retiré ;
+     * - obsolete : plus attendu mais déjà traité (déposé, validé, dérogé…) → conservé, devient facultatif et non bloquant ;
+     * - keep     : rien ne change.
+     * Le contenu d'un document (statut, fichier, n°, décision) n'est jamais modifié.
+     * @param list<array<string,mixed>> $existing lignes (id, document_type_id, status, attachment_id, required, blocking_stage)
+     * @param array<int,array{required:bool,blocking_stage:?string}> $expected
+     * @return list<array{action:string,document_type_id:int,id:?int,from:?array{required:bool,blocking_stage:?string},to:?array{required:bool,blocking_stage:?string}}>
+     */
+    public static function plan(array $existing, array $expected): array
+    {
+        $out = [];
+        $seen = [];
+        foreach ($existing as $row) {
+            $type = (int) $row['document_type_id'];
+            $seen[$type] = true;
+            $from = ['required' => (bool) $row['required'], 'blocking_stage' => $row['blocking_stage'] ?: null];
+            if (isset($expected[$type])) {
+                $to = ['required' => (bool) $expected[$type]['required'], 'blocking_stage' => $expected[$type]['blocking_stage'] ?: null];
+                $action = $to === $from ? 'keep' : 'update';
+            } elseif ($row['status'] === 'pending' && empty($row['attachment_id'])) {
+                [$action, $to] = ['remove', null];
+            } else {
+                $to = ['required' => false, 'blocking_stage' => null];
+                $action = $to === $from ? 'keep' : 'obsolete';
+            }
+            $out[] = ['action' => $action, 'document_type_id' => $type, 'id' => (int) $row['id'], 'from' => $from, 'to' => $to];
+        }
+        foreach ($expected as $type => $req) {
+            if (!isset($seen[$type])) {
+                $out[] = ['action' => 'add', 'document_type_id' => (int) $type, 'id' => null, 'from' => null,
+                    'to' => ['required' => (bool) $req['required'], 'blocking_stage' => $req['blocking_stage'] ?: null]];
+            }
+        }
+        return $out;
+    }
+
     public static function earliest(?string $a, ?string $b): ?string
     {
         if ($a === null || $b === null) {
