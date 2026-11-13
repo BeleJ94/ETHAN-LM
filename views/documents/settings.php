@@ -49,9 +49,48 @@ $any = fn (?string $v, string $prefix) => $v === null || $v === '' ? '<span clas
         <span class="bulk-bar__count" data-bulk-count aria-live="polite"></span>
         <button type="button" class="btn btn--ghost btn--sm" data-bulk-clear><?= icon('x') ?> <?= e(t('documents.bulk_clear')) ?></button>
         <button type="submit" class="btn btn--danger btn--sm"><?= icon('trash-2') ?> <?= e(t('documents.bulk_delete')) ?></button>
+        <span data-bulk-inputs hidden></span>
     </form>
+    <?php
+    // Filtres : valeurs réellement présentes dans les règles (« __any » = critère « Tous »)
+    $opt = function (string $key, array $values) {
+        $html = '<option value="">' . e(t('common.all')) . '</option>';
+        foreach ($values as $v => $label) {
+            $html .= '<option value="' . e((string) $v) . '">' . e($label) . '</option>';
+        }
+        return $html;
+    };
+    $docOpts = [];
+    $famOpts = [];
+    foreach ($rules as $r) {
+        $docOpts[$r['type_code']] = $r['type_code'] . ' — ' . $r['type_name'];
+        if ($r['family_name']) {
+            $famOpts[(string) $r['family_id']] = $r['family_name'];
+        }
+    }
+    asort($docOpts);
+    asort($famOpts);
+    $anyOpt = ['__any' => t('documents.filter.any_criterion')];
+    ?>
+    <div class="filters filters--compact rules-filters" data-rules-filters>
+        <div class="field field--search"><label for="rf-q"><?= e(t('documents.filter.search')) ?></label>
+            <input id="rf-q" type="search" data-rf="q" placeholder="<?= e(t('documents.filter.search_ph')) ?>"></div>
+        <div class="field"><label for="rf-doc"><?= e(t('documents.col.document')) ?></label>
+            <select id="rf-doc" data-rf="doc"><?= $opt('doc', $docOpts) ?></select></div>
+        <div class="field"><label for="rf-mode"><?= e(t('orders.mode')) ?></label>
+            <select id="rf-mode" data-rf="mode"><?= $opt('mode', $anyOpt + array_combine(Checklist::MODES, array_map(fn ($m) => t('order.mode.' . $m), Checklist::MODES))) ?></select></div>
+        <div class="field"><label for="rf-fam"><?= e(t('item.family')) ?></label>
+            <select id="rf-fam" data-rf="family"><?= $opt('family', $anyOpt + $famOpts) ?></select></div>
+        <div class="field"><label for="rf-tr"><?= e(t('transport.mode')) ?></label>
+            <select id="rf-tr" data-rf="transport"><?= $opt('transport', $anyOpt + array_combine(Checklist::TRANSPORTS, array_map(fn ($m) => t('transport.' . $m), Checklist::TRANSPORTS))) ?></select></div>
+        <div class="field"><label for="rf-req"><?= e(t('documents.col.requirement')) ?></label>
+            <select id="rf-req" data-rf="req"><?= $opt('req', ['optional' => t('documents.req.optional'), 'required' => t('documents.req.required'), 'blocking' => t('documents.req.blocking')]) ?></select></div>
+        <div class="field"><label for="rf-st"><?= e(t('common.status')) ?></label>
+            <select id="rf-st" data-rf="active"><?= $opt('active', ['1' => t('common.active'), '0' => t('common.inactive')]) ?></select></div>
+        <div class="field field--reset"><button type="button" class="btn btn--ghost btn--sm" data-rf-reset hidden><?= icon('x') ?> <?= e(t('common.reset')) ?></button></div>
+    </div>
     <div class="table-wrap">
-    <table class="table" data-no-dt>
+    <table class="table table--compact" data-no-dt data-rules-table data-dt-length="25">
         <thead><tr>
             <th class="check-col"><input type="checkbox" data-bulk-all aria-label="<?= e(t('documents.bulk_select_all')) ?>" title="<?= e(t('documents.bulk_select_all')) ?>"></th>
             <th><?= e(t('documents.col.document')) ?></th>
@@ -64,8 +103,10 @@ $any = fn (?string $v, string $prefix) => $v === null || $v === '' ? '<span clas
         </tr></thead>
         <tbody>
         <?php foreach ($rules as $r): $rid = (int) $r['id']; ?>
-            <tr class="<?= $r['active'] ? '' : 'is-muted' ?>">
-                <td class="check-col"><input type="checkbox" name="ids[]" value="<?= $rid ?>" form="bulk-rules" data-bulk-item aria-label="<?= e(t('documents.bulk_select', ['rule' => '#' . $rid . ' ' . $r['type_code']])) ?>"></td>
+            <tr class="<?= $r['active'] ? '' : 'is-muted' ?>" data-doc="<?= e($r['type_code']) ?>" data-mode="<?= e($r['fulfillment_mode'] ?: '__any') ?>"
+                data-family="<?= e($r['family_id'] ? (string) $r['family_id'] : '__any') ?>" data-transport="<?= e($r['transport_mode'] ?: '__any') ?>"
+                data-req="<?= e(Checklist::requirement($r)) ?>" data-active="<?= $r['active'] ? '1' : '0' ?>">
+                <td class="check-col"><input type="checkbox" value="<?= $rid ?>" data-bulk-item aria-label="<?= e(t('documents.bulk_select', ['rule' => '#' . $rid . ' ' . $r['type_code']])) ?>"></td>
                 <td><strong><?= e($r['type_name']) ?></strong><br><span class="muted mono"><?= e($r['type_code']) ?></span> <span class="chip"><?= e(t('documents.level.' . $r['level'])) ?></span>
                     <?php $ov = $overlaps[$rid] ?? []; if ($ov): ?>
                         <span class="chip chip--warn" title="<?= e(t('documents.overlap_title', ['ids' => implode(', ', array_map(fn ($o) => '#' . $o['id'], $ov))])) ?>"><?= icon('layers') ?> <?= e(t('documents.overlap_chip', ['n' => count($ov)])) ?></span>

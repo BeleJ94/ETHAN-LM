@@ -1554,31 +1554,87 @@
         }
     });
 
-    /* ---------- Sélection en lot (cases à cocher) : barre d'action, compteur, « tout cocher » ---------- */
+    /* ---------- Sélection en lot (cases à cocher) : barre d'action, compteur, « tout cocher » ----------
+     * Tableau DataTables paginé : les lignes hors page ne sont pas dans le DOM → on passe par l'API, et les identifiants
+     * cochés sont recopiés en champs cachés dans le formulaire de la barre ([data-bulk-inputs]). */
+    function bulkTable(box) {
+        const el = box.querySelector('table.dataTable');
+        return el && window.DataTable && DataTable.isDataTable(el) ? new DataTable(el) : null;
+    }
+    function bulkItems(box, filteredOnly) {
+        const dt = bulkTable(box);
+        if (!dt) return Array.from(box.querySelectorAll('[data-bulk-item]'));
+        return Array.from(dt.rows(filteredOnly ? { search: 'applied' } : undefined).nodes()).map((tr) => tr.querySelector('[data-bulk-item]')).filter(Boolean);
+    }
     function syncBulk(box) {
-        const items = Array.from(box.querySelectorAll('[data-bulk-item]'));
+        const items = bulkItems(box, false);
+        const visible = bulkItems(box, true);
         const checked = items.filter((i) => i.checked);
+        const checkedVisible = visible.filter((i) => i.checked);
         const all = box.querySelector('[data-bulk-all]');
         const bar = box.querySelector('[data-bulk-bar]');
-        if (all) { all.checked = checked.length > 0 && checked.length === items.length; all.indeterminate = checked.length > 0 && checked.length < items.length; }
+        if (all) { all.checked = visible.length > 0 && checkedVisible.length === visible.length; all.indeterminate = checkedVisible.length > 0 && checkedVisible.length < visible.length; }
         if (bar) {
             bar.hidden = checked.length === 0;
             bar.querySelector('[data-bulk-count]').textContent = t('js.bulk.selected').replace(':n', checked.length);
             bar.dataset.confirm = (bar.dataset.confirmTemplate || '').replace(':n', checked.length);
+            const holder = bar.querySelector('[data-bulk-inputs]');
+            if (holder) holder.innerHTML = checked.map((i) => '<input type="hidden" name="ids[]" value="' + Number(i.value) + '">').join('');
         }
         items.forEach((i) => i.closest('tr') && i.closest('tr').classList.toggle('is-selected', i.checked));
     }
     $(document).on('change', '[data-bulk] [data-bulk-item]', function () { syncBulk(this.closest('[data-bulk]')); });
     $(document).on('change', '[data-bulk] [data-bulk-all]', function () {
         const box = this.closest('[data-bulk]');
-        box.querySelectorAll('[data-bulk-item]').forEach((i) => { i.checked = this.checked; });
+        // « Tout cocher » = toutes les lignes filtrées, sur toutes les pages
+        bulkItems(box, true).forEach((i) => { i.checked = this.checked; });
         syncBulk(box);
     });
     $(document).on('click', '[data-bulk] [data-bulk-clear]', function () {
         const box = this.closest('[data-bulk]');
-        box.querySelectorAll('[data-bulk-item], [data-bulk-all]').forEach((i) => { i.checked = false; });
+        bulkItems(box, false).concat(Array.from(box.querySelectorAll('[data-bulk-all]'))).forEach((i) => { i.checked = false; });
         syncBulk(box);
     });
+
+    /* ---------- Règles de check-list : DataTable compacte + filtres par critère ---------- */
+    function initRulesTable(root) {
+        root.querySelectorAll('table[data-rules-table]:not(.dataTable)').forEach((el) => {
+            const box = el.closest('[data-bulk]');
+            const bar = box && box.querySelector('[data-rules-filters]');
+            if (!bar || !el.tBodies[0] || el.tBodies[0].rows.length === 0) return;
+            const length = Number(el.dataset.dtLength) || 25;
+            const dt = new DataTable(el, {
+                pageLength: length,
+                lengthMenu: [10, 25, 50, 100],
+                order: [[1, 'asc']],
+                autoWidth: false,
+                layout: { topStart: null, topEnd: null, bottomStart: ['info', 'pageLength'], bottomEnd: 'paging' },
+                columnDefs: [{ targets: [0, -1], orderable: false, searchable: false }],
+                drawCallback: () => { refreshIcons(); syncBulk(box); },
+                language: {
+                    search: '', searchPlaceholder: t('dt.search_placeholder'), lengthMenu: t('dt.length'),
+                    info: t('dt.info'), infoEmpty: t('dt.info_empty'), infoFiltered: t('dt.info_filtered'),
+                    emptyTable: t('dt.empty'), zeroRecords: t('dt.zero'),
+                },
+            });
+            const fields = Array.from(bar.querySelectorAll('select[data-rf]'));
+            const reset = bar.querySelector('[data-rf-reset]');
+            // Filtre propre à ce tableau : critères lus sur les data-* de la ligne
+            DataTable.ext.search.push((settings, data, index) => {
+                if (settings.nTable !== el) return true;
+                const tr = dt.row(index).node();
+                return fields.every((f) => f.value === '' || tr.dataset[f.dataset.rf] === f.value);
+            });
+            const q = bar.querySelector('[data-rf="q"]');
+            const apply = () => {
+                dt.search(q.value).draw();
+                if (reset) reset.hidden = q.value === '' && fields.every((f) => f.value === '');
+            };
+            fields.forEach((f) => f.addEventListener('change', apply));
+            q.addEventListener('input', apply);
+            if (reset) reset.addEventListener('click', () => { q.value = ''; fields.forEach((f) => { f.value = ''; }); apply(); });
+        });
+    }
 
     /* ---------- Règle de check-list : exigence, phrase en clair, doublons / chevauchements en direct ---------- */
     function initRuleForm(form) {
@@ -1908,6 +1964,7 @@
      * une page masquée ne serait pas envoyée), sous-lignes fusionnées (colspan / rowspan dans le corps), tableaux vides.
      * Adaptatif : recherche dès 7 lignes, pagination au-delà de data-dt-length (10 par défaut), choix du nombre de lignes au-delà de 25. */
     function initStaticTables(root) {
+        initRulesTable(root);
         root.querySelectorAll('table.table:not([data-table]):not([data-no-dt]):not(.dataTable)').forEach((el) => {
             const body = el.tBodies[0];
             if (!body || !el.tHead || el.closest('template')) return;
