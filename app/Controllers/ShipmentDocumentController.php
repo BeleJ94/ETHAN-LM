@@ -107,6 +107,32 @@ final class ShipmentDocumentController extends Controller
         return $this->success($this->back($request, $doc), 'documents.file_deleted');
     }
 
+    /** Administrateur : suppression en lot des documents cochés dans une check-list (tout ou rien). */
+    public function bulkDelete(Request $request): Response
+    {
+        if (!ChecklistService::canDeleteFile($this->user())) {
+            throw new HttpException(403);
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($request->all()['ids'] ?? [])), fn ($i) => $i > 0)));
+        $repo = new ShipmentDocumentRepository();
+        $docs = array_map(fn ($id) => $repo->find($id), $ids);
+        foreach ($docs as $doc) {
+            if ($doc === null || !$repo->canAccess($this->user(), $doc)) {
+                throw new HttpException(404);
+            }
+        }
+        $back = $docs ? $this->back($request, $docs[0]) : '/deliveries';
+        if (!$ids) {
+            return $this->backWithErrors($back, [], [], t('documents.bulk_none_docs'));
+        }
+        try {
+            $n = (new ChecklistService())->removeFiles($ids, mb_substr(trim((string) $request->input('note', '')), 0, 500));
+        } catch (DomainException $e) {
+            return $this->domainError($back, $e);
+        }
+        return $this->success($back, 'documents.bulk_files_deleted', ['n' => $n]);
+    }
+
     /** Fichier du document : servi après contrôle d'accès (interne ou transitaire concerné). */
     public function file(Request $request): Response
     {

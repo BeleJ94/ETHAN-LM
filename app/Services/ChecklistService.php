@@ -362,7 +362,33 @@ final class ChecklistService
      */
     public function removeFile(int $docId, string $note): void
     {
-        $stored = Database::transaction(function () use ($docId, $note) {
+        $this->removeFiles([$docId], $note);
+    }
+
+    /**
+     * Suppression en lot : tout ou rien (une seule transaction). Les fichiers devenus orphelins sont effacés après validation.
+     * @param list<int> $docIds
+     */
+    public function removeFiles(array $docIds, string $note): int
+    {
+        $stored = Database::transaction(function () use ($docIds, $note) {
+            $stored = [];
+            foreach ($docIds as $docId) {
+                $stored[] = $this->detachFile((int) $docId, $note);
+            }
+            return array_filter($stored);
+        });
+        foreach ($stored as $name) {
+            if (is_file($path = AttachmentService::dir() . '/' . $name)) {
+                @unlink($path);
+            }
+        }
+        return count($docIds);
+    }
+
+    /** Remet le document « à fournir » ; renvoie le nom du fichier stocké s'il n'est plus utilisé nulle part (à effacer). */
+    private function detachFile(int $docId, string $note): ?string
+    {
             // L'administrateur peut intervenir même sur un dossier clos / annulé : le motif devient alors obligatoire.
             $doc = $this->load($docId, true, true);
             if ($doc['order_locked'] && $note === '') {
@@ -391,11 +417,6 @@ final class ChecklistService
             $this->trace($doc, 'delete_file', ['file' => $doc['file_name'] ?? null, 'number' => $doc['number'], 'note' => $note]);
             OrderService::event((int) $doc['order_id'], 'doc_file_deleted', $this->label($doc));
             return $stored;
-        });
-        // Effacement physique après validation de la transaction
-        if ($stored && is_file($path = AttachmentService::dir() . '/' . $stored)) {
-            @unlink($path);
-        }
     }
 
     private function decide(array $doc, string $status, ?string $note): void

@@ -20,7 +20,21 @@ $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e
 ?>
 <?php if (!$docs): ?>
     <div class="empty-state empty-state--ok"><?= icon('file-check-2') ?><p><?= e(t('documents.none_required')) ?></p></div>
-<?php else: ?>
+<?php else:
+    $anyDeletable = $canDelete && (bool) array_filter($docs, fn ($d) => $d['attachment_id'] || $d['submitted_at']); ?>
+<div<?= $anyDeletable ? ' data-bulk' : '' ?>>
+<?php if ($anyDeletable): ?>
+    <form method="post" action="<?= e(url('/shipment-documents/bulk-delete')) ?>" class="bulk-bar" data-bulk-bar hidden
+          data-confirm="<?= e(t('documents.bulk_files_confirm')) ?>" data-confirm-template="<?= e(t('documents.bulk_files_confirm')) ?>" data-confirm-variant="danger">
+        <?= $hidden() ?>
+        <span class="bulk-bar__count" data-bulk-count aria-live="polite"></span>
+        <input type="text" name="note" maxlength="500" class="bulk-bar__note" placeholder="<?= e(t($readonly ? 'documents.bulk_note_required' : 'documents.bulk_note')) ?>"<?= $readonly ? ' required' : '' ?>>
+        <button type="button" class="btn btn--ghost btn--sm" data-bulk-clear><?= icon('x') ?> <?= e(t('documents.bulk_clear')) ?></button>
+        <button type="submit" class="btn btn--danger btn--sm"><?= icon('trash-2') ?> <?= e(t('documents.bulk_delete')) ?></button>
+        <span data-bulk-inputs hidden></span>
+    </form>
+    <p class="hint checklist-bulk-hint"><label class="checklist-bulk-all"><input type="checkbox" data-bulk-all> <?= e(t('documents.bulk_select_all')) ?></label> · <?= e(t('documents.bulk_files_hint')) ?></p>
+<?php endif ?>
 <ul class="checklist-docs">
 <?php foreach ($docs as $doc):
     $id = (int) $doc['id'];
@@ -34,6 +48,7 @@ $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e
     <li class="checklist-doc checklist-doc--<?= e($state) ?>">
         <div class="checklist-doc__main">
             <div class="checklist-doc__title">
+                <?php if ($deletable): ?><input type="checkbox" class="checklist-doc__check" value="<?= $id ?>" data-bulk-item aria-label="<?= e(t('documents.bulk_select_doc', ['doc' => $doc['code']])) ?>"><?php endif ?>
                 <strong><?= e($doc['name']) ?></strong>
                 <span class="muted mono"><?= e($doc['code']) ?></span>
                 <?= \App\Core\View::partial('partials/status_badge', ['key' => 'documents.status.' . $state, 'status' => 'doc_' . $state]) ?>
@@ -163,4 +178,5 @@ $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e
     </li>
 <?php endforeach ?>
 </ul>
+</div>
 <?php endif ?>
