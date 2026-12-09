@@ -662,6 +662,7 @@ return [
     'documents.waived' => 'Decision recorded.',
     'documents.delete_file' => 'Delete document',
     'documents.delete_file_hint' => 'The attached file, number and dates are removed; the document is to be provided again. Logged in the activity log.',
+    'documents.delete_file_closed' => 'File closed or cancelled: deleting makes it incomplete. Reason required.',
     'documents.file_deleted' => 'Document deleted: it is to be provided again.',
     'documents.error.nothing_to_delete' => 'No attached document to delete.',
     'documents.reopened' => 'Document reopened.',

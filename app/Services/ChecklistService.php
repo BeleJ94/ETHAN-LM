@@ -363,7 +363,11 @@ final class ChecklistService
     public function removeFile(int $docId, string $note): void
     {
         $stored = Database::transaction(function () use ($docId, $note) {
-            $doc = $this->load($docId, true);
+            // L'administrateur peut intervenir même sur un dossier clos / annulé : le motif devient alors obligatoire.
+            $doc = $this->load($docId, true, true);
+            if ($doc['order_locked'] && $note === '') {
+                throw new DomainException('orders.error.note_required');
+            }
             if ($doc['attachment_id'] === null && $doc['submitted_at'] === null) {
                 throw new DomainException('documents.error.nothing_to_delete');
             }
@@ -402,7 +406,7 @@ final class ChecklistService
     }
 
     /** @return array<string,mixed> */
-    private function load(int $docId, bool $lock = false): array
+    private function load(int $docId, bool $lock = false, bool $allowClosed = false): array
     {
         if ($lock) {
             Database::pdo()->prepare('SELECT id FROM shipment_documents WHERE id = ? FOR UPDATE')->execute([$docId]);
@@ -410,7 +414,8 @@ final class ChecklistService
         $doc = (new ShipmentDocumentRepository())->find($docId) ?? throw new DomainException('documents.error.not_found');
         $order = Database::pdo()->prepare('SELECT status FROM customer_orders WHERE id = ?');
         $order->execute([$doc['order_id']]);
-        if (in_array($order->fetchColumn(), ['closed', 'cancelled'], true)) {
+        $doc['order_locked'] = in_array($order->fetchColumn(), ['closed', 'cancelled'], true);
+        if ($doc['order_locked'] && !$allowClosed) {
             throw new DomainException('orders.error.already_closed');
         }
         return $doc;

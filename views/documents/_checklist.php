@@ -14,7 +14,8 @@ $today = date('Y-m-d');
 $canUpload = !$readonly && $user->can('documents.upload');
 $canValidate = !$readonly && $user->can('documents.validate');
 $canWaive = !$readonly && $user->can('documents.waive');
-$canDelete = !$readonly && \App\Services\ChecklistService::canDeleteFile($user);
+// Suppression d'un document joint : administrateur, y compris sur un dossier clos (motif alors obligatoire)
+$canDelete = \App\Services\ChecklistService::canDeleteFile($user);
 $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e($back) . '">';
 ?>
 <?php if (!$docs): ?>
@@ -153,8 +154,9 @@ $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e
             <form method="post" action="<?= e(url('/shipment-documents/' . $id . '/delete')) ?>" class="form modal-form" data-confirm-variant="danger">
                 <?= $hidden() ?>
                 <p class="muted"><?= e(t('documents.delete_file_hint')) ?></p>
+                <?php if ($readonly): ?><p class="text-warn"><?= icon('lock') ?> <?= e(t('documents.delete_file_closed')) ?></p><?php endif ?>
                 <?php if ($doc['file_name']): ?><p><?= icon('paperclip') ?> <strong><?= e($doc['file_name']) ?></strong></p><?php endif ?>
-                <div class="field"><label><?= e(t('common.reason')) ?></label><textarea name="note" rows="2" maxlength="500"></textarea></div>
+                <div class="field"><label<?= $readonly ? ' class="required"' : '' ?>><?= e(t('common.reason')) ?></label><textarea name="note" rows="2" maxlength="500"<?= $readonly ? ' required' : '' ?>></textarea></div>
             </form>
         </template>
         <?php endif ?>

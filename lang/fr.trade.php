@@ -662,6 +662,7 @@ return [
     'documents.waived' => 'Décision enregistrée.',
     'documents.delete_file' => 'Supprimer le document',
     'documents.delete_file_hint' => 'Le fichier joint, le n° et les dates sont supprimés ; le document redevient à fournir. Action tracée dans le journal.',
+    'documents.delete_file_closed' => 'Dossier clôturé ou annulé : la suppression le rend incomplet. Motif obligatoire.',
     'documents.file_deleted' => 'Document supprimé : il est de nouveau à fournir.',
     'documents.error.nothing_to_delete' => 'Aucun document joint à supprimer.',
     'documents.reopened' => 'Document rouvert.',
