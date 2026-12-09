@@ -640,6 +640,7 @@ form.inline { display: inline; }
 .menu__check:hover { background: var(--surface-alt); }
 .menu__check input { width: 16px; height: 16px; accent-color: var(--accent); }
 .menu__check.is-locked { opacity: .55; cursor: default; }
+.menu__item--danger { color: var(--st-breakdown); }
 .menu__item--reset { margin-top: var(--space-2); border-top: 1px solid var(--border); border-radius: 0; color: var(--accent); font-size: .8125rem; }
 [data-columns-count] { font-size: .7rem; padding: 0 6px; }
 /* ===================== Menu latéral (v2) : sections, entrée active, pastilles, pied ===================== */

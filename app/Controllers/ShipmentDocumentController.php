@@ -92,6 +92,21 @@ final class ShipmentDocumentController extends Controller
         return $this->success($this->back($request, $doc), 'documents.reopened');
     }
 
+    /** Administrateur uniquement : suppression du document joint (la ligne de check-list redevient « à fournir »). */
+    public function delete(Request $request): Response
+    {
+        $doc = $this->accessible($request);
+        if (!ChecklistService::canDeleteFile($this->user())) {
+            throw new HttpException(403);
+        }
+        try {
+            (new ChecklistService())->removeFile((int) $doc['id'], mb_substr(trim((string) $request->input('note', '')), 0, 500));
+        } catch (DomainException $e) {
+            return $this->domainError($this->back($request, $doc), $e);
+        }
+        return $this->success($this->back($request, $doc), 'documents.file_deleted');
+    }
+
     /** Fichier du document : servi après contrôle d'accès (interne ou transitaire concerné). */
     public function file(Request $request): Response
     {

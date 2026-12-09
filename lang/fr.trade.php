@@ -660,6 +660,10 @@ return [
     'documents.validated' => 'Document validé.',
     'documents.rejected' => 'Document rejeté.',
     'documents.waived' => 'Décision enregistrée.',
+    'documents.delete_file' => 'Supprimer le document',
+    'documents.delete_file_hint' => 'Le fichier joint, le n° et les dates sont supprimés ; le document redevient à fournir. Action tracée dans le journal.',
+    'documents.file_deleted' => 'Document supprimé : il est de nouveau à fournir.',
+    'documents.error.nothing_to_delete' => 'Aucun document joint à supprimer.',
     'documents.reopened' => 'Document rouvert.',
     'documents.refreshed' => 'Check-list recalculée.',
     'documents.refresh' => 'Réappliquer les règles',
@@ -746,6 +750,7 @@ return [
     'event.doc_rejected' => 'Document rejeté',
     'event.doc_waived' => 'Dérogation documentaire',
     'event.doc_not_applicable' => 'Document non applicable',
+    'event.doc_file_deleted' => 'Document supprimé',
     'event.doc_reset' => 'Document rouvert',
 
     // Tableau des livraisons du dossier, export exécutif

@@ -14,6 +14,7 @@ $today = date('Y-m-d');
 $canUpload = !$readonly && $user->can('documents.upload');
 $canValidate = !$readonly && $user->can('documents.validate');
 $canWaive = !$readonly && $user->can('documents.waive');
+$canDelete = !$readonly && \App\Services\ChecklistService::canDeleteFile($user);
 $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e($back) . '">';
 ?>
 <?php if (!$docs): ?>
@@ -27,7 +28,8 @@ $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e
     $soon = $doc['status'] === 'validated' && !$expired && $doc['expires_at'] && $doc['expires_at'] <= date('Y-m-d', strtotime('+30 days'));
     // Le déposant ne valide pas son propre document, sauf l'administrateur (auto-validation tracée).
     $mine = (int) $doc['submitted_by'] === $user->id && !\App\Services\ChecklistService::canSelfValidate($user);
-    $selfValidation = (int) $doc['submitted_by'] === $user->id && !$mine; ?>
+    $selfValidation = (int) $doc['submitted_by'] === $user->id && !$mine;
+    $deletable = $canDelete && ($doc['attachment_id'] || $doc['submitted_at']); ?>
     <li class="checklist-doc checklist-doc--<?= e($state) ?>">
         <div class="checklist-doc__main">
             <div class="checklist-doc__title">
@@ -78,7 +80,7 @@ $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e
                     </form>
                 <?php endif ?>
             <?php endif ?>
-            <?php if (($canValidate && in_array($doc['status'], ['submitted', 'validated'], true)) || ($canWaive && !in_array($doc['status'], ['validated', 'waived', 'not_applicable'], true)) || ($canWaive && in_array($doc['status'], ['validated', 'waived', 'not_applicable'], true))): ?>
+            <?php if (($canValidate && in_array($doc['status'], ['submitted', 'validated'], true)) || ($canWaive && !in_array($doc['status'], ['validated', 'waived', 'not_applicable'], true)) || ($canWaive && in_array($doc['status'], ['validated', 'waived', 'not_applicable'], true)) || $deletable): ?>
             <div class="dropdown">
                 <button type="button" class="icon-btn" data-menu-toggle aria-haspopup="true" aria-expanded="false" title="<?= e(t('common.more')) ?>" aria-label="<?= e(t('common.more')) ?>"><?= icon('ellipsis') ?></button>
                 <div class="menu" data-menu role="menu" hidden>
@@ -90,6 +92,9 @@ $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e
                     <?php endif ?>
                     <?php if ($canWaive && in_array($doc['status'], ['validated', 'waived', 'not_applicable'], true)): ?>
                         <button type="button" class="menu__item" role="menuitem" data-open="#tpl-doc-reset-<?= $id ?>" data-title="<?= e(t('documents.reset') . ' — ' . $doc['code']) ?>"><?= icon('rotate-ccw') ?> <?= e(t('documents.reset')) ?></button>
+                    <?php endif ?>
+                    <?php if ($deletable): ?>
+                        <button type="button" class="menu__item menu__item--danger" role="menuitem" data-open="#tpl-doc-delete-<?= $id ?>" data-title="<?= e(t('documents.delete_file') . ' — ' . $doc['code']) ?>"><?= icon('trash-2') ?> <?= e(t('documents.delete_file')) ?></button>
                     <?php endif ?>
                 </div>
             </div>
@@ -139,6 +144,16 @@ $hidden = fn () => csrf_field() . '<input type="hidden" name="back" value="' . e
             <form method="post" action="<?= e(url('/shipment-documents/' . $id . '/reset')) ?>" class="form modal-form" data-confirm-variant="danger">
                 <?= $hidden() ?>
                 <p class="muted"><?= e(t('documents.reset_hint')) ?></p>
+                <div class="field"><label><?= e(t('common.reason')) ?></label><textarea name="note" rows="2" maxlength="500"></textarea></div>
+            </form>
+        </template>
+        <?php endif ?>
+        <?php if ($deletable): ?>
+        <template id="tpl-doc-delete-<?= $id ?>">
+            <form method="post" action="<?= e(url('/shipment-documents/' . $id . '/delete')) ?>" class="form modal-form" data-confirm-variant="danger">
+                <?= $hidden() ?>
+                <p class="muted"><?= e(t('documents.delete_file_hint')) ?></p>
+                <?php if ($doc['file_name']): ?><p><?= icon('paperclip') ?> <strong><?= e($doc['file_name']) ?></strong></p><?php endif ?>
                 <div class="field"><label><?= e(t('common.reason')) ?></label><textarea name="note" rows="2" maxlength="500"></textarea></div>
             </form>
         </template>

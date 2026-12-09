@@ -660,6 +660,10 @@ return [
     'documents.validated' => 'Document validated.',
     'documents.rejected' => 'Document rejected.',
     'documents.waived' => 'Decision recorded.',
+    'documents.delete_file' => 'Delete document',
+    'documents.delete_file_hint' => 'The attached file, number and dates are removed; the document is to be provided again. Logged in the activity log.',
+    'documents.file_deleted' => 'Document deleted: it is to be provided again.',
+    'documents.error.nothing_to_delete' => 'No attached document to delete.',
     'documents.reopened' => 'Document reopened.',
     'documents.refreshed' => 'Checklist recalculated.',
     'documents.refresh' => 'Reapply rules',
@@ -746,6 +750,7 @@ return [
     'event.doc_rejected' => 'Document rejected',
     'event.doc_waived' => 'Document waiver',
     'event.doc_not_applicable' => 'Document not applicable',
+    'event.doc_file_deleted' => 'Document deleted',
     'event.doc_reset' => 'Document reopened',
 
     // Tableau des livraisons du dossier, export exécutif

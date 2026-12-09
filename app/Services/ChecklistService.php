@@ -308,6 +308,12 @@ final class ChecklistService
         return $user->role->isGlobal();
     }
 
+    /** Suppression d'un document déjà joint : réservée à l'administrateur. */
+    public static function canDeleteFile(\App\Security\CurrentUser $user): bool
+    {
+        return $user->role->isGlobal();
+    }
+
     public function reject(int $docId, string $note): void
     {
         Database::transaction(function () use ($docId, $note) {
@@ -347,6 +353,45 @@ final class ChecklistService
             $this->trace($doc, 'reset', ['status' => $status, 'note' => $note]);
             OrderService::event((int) $doc['order_id'], 'doc_reset', $this->label($doc));
         });
+    }
+
+    /**
+     * Administrateur : supprime le document joint (fichier, n°, dates, dépôt et décision). La ligne de check-list
+     * reste exigée et redevient « à fournir ». Le fichier n'est effacé que s'il n'est rattaché à rien d'autre
+     * (un rapport d'inspection ou une licence peut partager la même pièce jointe).
+     */
+    public function removeFile(int $docId, string $note): void
+    {
+        $stored = Database::transaction(function () use ($docId, $note) {
+            $doc = $this->load($docId, true);
+            if ($doc['attachment_id'] === null && $doc['submitted_at'] === null) {
+                throw new DomainException('documents.error.nothing_to_delete');
+            }
+            $pdo = Database::pdo();
+            $pdo->prepare("UPDATE shipment_documents SET status = 'pending', number = NULL, issued_at = NULL, expires_at = NULL, attachment_id = NULL,
+                    submitted_by = NULL, submitted_at = NULL, decided_by = NULL, decided_at = NULL, decision_note = ? WHERE id = ?")
+                ->execute([$note ?: null, $doc['id']]);
+            $stored = null;
+            $attId = $doc['attachment_id'] !== null ? (int) $doc['attachment_id'] : null;
+            if ($attId !== null) {
+                $used = $pdo->prepare('SELECT (SELECT COUNT(*) FROM shipment_documents WHERE attachment_id = ?)
+                    + (SELECT COUNT(*) FROM import_licences WHERE attachment_id = ?) + (SELECT COUNT(*) FROM inspections WHERE attachment_id = ?)');
+                $used->execute([$attId, $attId, $attId]);
+                if ((int) $used->fetchColumn() === 0) {
+                    $att = $pdo->prepare('SELECT stored_name FROM attachments WHERE id = ?');
+                    $att->execute([$attId]);
+                    $stored = $att->fetchColumn() ?: null;
+                    $pdo->prepare('DELETE FROM attachments WHERE id = ?')->execute([$attId]);
+                }
+            }
+            $this->trace($doc, 'delete_file', ['file' => $doc['file_name'] ?? null, 'number' => $doc['number'], 'note' => $note]);
+            OrderService::event((int) $doc['order_id'], 'doc_file_deleted', $this->label($doc));
+            return $stored;
+        });
+        // Effacement physique après validation de la transaction
+        if ($stored && is_file($path = AttachmentService::dir() . '/' . $stored)) {
+            @unlink($path);
+        }
     }
 
     private function decide(array $doc, string $status, ?string $note): void

@@ -189,7 +189,7 @@ return static function (Router $r): void {
     $r->post('/documents/rules/{id}', [DocumentSettingsController::class, 'updateRule']);
     $r->post('/documents/rules/{id}/delete', [DocumentSettingsController::class, 'deleteRule']);
     $r->post('/documents/rules/bulk-delete', [DocumentSettingsController::class, 'bulkDeleteRules']);
-    foreach (['submit', 'validate', 'reject', 'waive', 'reset'] as $action) {
+    foreach (['submit', 'validate', 'reject', 'waive', 'reset', 'delete'] as $action) {
         $r->post("/shipment-documents/{id}/$action", [ShipmentDocumentController::class, $action]);
     }
     $r->get('/shipment-documents/{id}/file', [ShipmentDocumentController::class, 'file']);
